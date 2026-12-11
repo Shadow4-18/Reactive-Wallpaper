@@ -52,6 +52,7 @@ final class LookSlot {
         next.setTilt(tiltX, tiltY);
         next.setSwipe(swipe, paged);
         next.setLiveWeather(weather);
+        next.setCoverHues(coverHues);
         if (previous != null) {
             previous.release();
             previous = null;
@@ -144,6 +145,16 @@ final class LookSlot {
     }
 
     private Weather.State weather;
+
+    private float[] coverHues;
+
+    /** The playing song's cover's hues for looks colored by it, or null. */
+    void setCoverHues(float[] hues) {
+        coverHues = hues;
+        if (renderer != null) {
+            renderer.setCoverHues(hues);
+        }
+    }
 
     void setLiveWeather(Weather.State state) {
         weather = state;

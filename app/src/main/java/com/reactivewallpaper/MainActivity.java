@@ -170,6 +170,7 @@ public class MainActivity extends Activity {
                 art.recycle();
             }
             art = cover;
+            renderer.setCoverHues(cover != null ? ImageStore.accentHues(cover) : null);
             if (settings.albumArt) {
                 loadPreviewImage();
             }
@@ -431,10 +432,12 @@ public class MainActivity extends Activity {
         ui.choiceColumn(weatherSection, new String[] {"Off", "Live: the weather outside", "Rain", "Snow", "Fog",
                         "Thunderstorm (lightning on big beats)", "Seasonal: changes with the date",
                         "Cherry blossoms", "Autumn leaves", "Fireflies", "Winter lights and snow",
-                        "Halloween: embers and bats"},
+                        "Halloween: embers and bats", "New Year's fireworks (on the big beats)",
+                        "Christmas lights and snow", "Valentine's hearts", "Lunar New Year lanterns"},
                 new int[] {WallpaperSettings.WEATHER_OFF, WallpaperSettings.WEATHER_LIVE, Weather.RAIN, Weather.SNOW,
                         Weather.FOG, Weather.STORM, WallpaperSettings.WEATHER_SEASON, SeasonLayer.PETALS,
-                        SeasonLayer.LEAVES, SeasonLayer.FIREFLIES, SeasonLayer.WINTER, SeasonLayer.HALLOWEEN},
+                        SeasonLayer.LEAVES, SeasonLayer.FIREFLIES, SeasonLayer.WINTER, SeasonLayer.HALLOWEEN,
+                        SeasonLayer.NEW_YEAR, SeasonLayer.CHRISTMAS, SeasonLayer.VALENTINE, SeasonLayer.LUNAR_NEW_YEAR},
                 s.weatherMode, v -> {
                     s.weatherMode = v;
                     if (v == WallpaperSettings.WEATHER_LIVE) {
@@ -447,7 +450,9 @@ public class MainActivity extends Activity {
         if (s.weatherMode == WallpaperSettings.WEATHER_SEASON) {
             ui.hint(weatherSection, "Spring: cherry blossoms. Summer: fireflies. Autumn: falling leaves, and embers "
                     + "and bats for Halloween (the last two weeks of October). Winter: fairy lights and snow. "
-                    + "Seasons flip south of the equator once your location is saved.");
+                    + "Holidays too: Christmas lights all December, fireworks for New Year's Eve and Day, "
+                    + "hearts for the week of Valentine's Day, and lanterns from Lunar New Year to the "
+                    + "Lantern Festival. Seasons flip south of the equator once your location is saved.");
         }
         if (s.weatherMode == WallpaperSettings.WEATHER_LIVE) {
             long at = Weather.fetchedAt(this);
@@ -650,13 +655,22 @@ public class MainActivity extends Activity {
                 v -> Math.abs(v - 1f) < 0.02f ? "Round" : Math.round(v * 100) + "% tall");
         circleOptions = circle;
         ui.label(viz, "Color");
-        ui.choice(viz, new String[] {"From image", "Rainbow", "Custom"},
-                new int[] {WallpaperSettings.COLOR_AUTO, WallpaperSettings.COLOR_RAINBOW,
-                        WallpaperSettings.COLOR_CUSTOM},
+        ui.choice(viz, new String[] {"From image", "Song cover", "Rainbow", "Custom"},
+                new int[] {WallpaperSettings.COLOR_AUTO, WallpaperSettings.COLOR_COVER,
+                        WallpaperSettings.COLOR_RAINBOW, WallpaperSettings.COLOR_CUSTOM},
                 s.colorMode, v -> {
                     s.colorMode = v;
+                    if (v == WallpaperSettings.COLOR_COVER && !AlbumArtSource.hasAccess(this)) {
+                        AlbumArtSource.askForAccess(this);
+                    }
+                    updateArtSource();
                     updateVisibility();
                 });
+        if (s.colorMode == WallpaperSettings.COLOR_COVER) {
+            ui.hint(viz, "The visualizer, glow outline and sparkles take the playing song's cover colors, "
+                    + "gliding to the next song's; the picture's colors while nothing plays. Needs notification "
+                    + "access to see what's playing.");
+        }
         LinearLayout hue = ui.group(viz);
         ui.slider(hue, "Hue", 0f, 360f, () -> s.hue, v -> s.hue = v, v -> Math.round(v) + "°");
         hueOption = hue;
@@ -780,6 +794,14 @@ public class MainActivity extends Activity {
         ui.hint(battery, "Lower frame rates save battery; the screen's max is smoothest on 90 and 120 Hz phones.");
         ui.slider(battery, "Sleep after silence", 0f, 30f, () -> s.sleepMinutes, v -> s.sleepMinutes = Math.round(v),
                 v -> Math.round(v) == 0 ? "Never" : Math.round(v) + " min");
+
+        LinearLayout comfort = ui.section("Comfort");
+        ui.toggle(comfort, "Reduce flashing", () -> s.reduceFlashing, v -> s.reduceFlashing = v);
+        ui.hint(comfort, "No screen flashes, softer beat flares and glitches, and dim lightning with no "
+                + "flicker. For anyone sensitive to flashing light.");
+        ui.toggle(comfort, "Reduce motion", () -> s.reduceMotion, v -> s.reduceMotion = v);
+        ui.hint(comfort, "No shaking or camera moves, and gentler parallax, pulsing and character movement. "
+                + "These two apply to every look on this phone, shared looks included.");
 
         LinearLayout about = ui.section("About & updates");
         ui.label(about, "Resona " + Updater.installedVersion(this));
@@ -911,7 +933,7 @@ public class MainActivity extends Activity {
     // ---- Looks (presets) ---------------------------------------------------
 
     private void updateArtSource() {
-        if (resumed && settings.albumArt) {
+        if (resumed && (settings.albumArt || settings.colorMode == WallpaperSettings.COLOR_COVER)) {
             artSource.start();
         } else {
             artSource.stop();

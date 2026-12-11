@@ -499,6 +499,11 @@ public class ReactiveWallpaperService extends WallpaperService {
             }
             art = cover;
             artKey = trackKey;
+            float[] hues = cover != null ? ImageStore.accentHues(cover) : null;
+            home.setCoverHues(hues);
+            if (lock != null) {
+                lock.setCoverHues(hues);
+            }
             boolean newSong = trackKey != null && previousKey != null && !trackKey.equals(previousKey);
             if (newSong && rotationMode == WallpaperSettings.ROTATE_SONG) {
                 rotate();
@@ -512,7 +517,9 @@ public class ReactiveWallpaperService extends WallpaperService {
 
         private void updateArtSource() {
             boolean wanted = visible && (home.settings.albumArt || (lock != null && lock.settings.albumArt)
-                    || rotationMode == WallpaperSettings.ROTATE_SONG);
+                    || rotationMode == WallpaperSettings.ROTATE_SONG
+                    || home.settings.colorMode == WallpaperSettings.COLOR_COVER
+                    || (lock != null && lock.settings.colorMode == WallpaperSettings.COLOR_COVER));
             if (wanted) {
                 artSource.start();
             } else {

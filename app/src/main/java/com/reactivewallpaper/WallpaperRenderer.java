@@ -333,6 +333,66 @@ final class WallpaperRenderer {
     }
 
     void draw(Canvas canvas, int w, int h, AudioAnalyzer audio, WallpaperSettings s, float dt) {
+        if (!s.reduceFlashing && !s.reduceMotion) {
+            drawLook(canvas, w, h, audio, s, dt);
+            return;
+        }
+        // Comfort settings: tone the look down for this frame only (drawing and the
+        // editor share one thread, so the look is back as it was before anyone reads it).
+        float flash = s.flash;
+        float beatFlare = s.beatFlare;
+        float fxGlitch = s.fxGlitch;
+        float fxSplit = s.fxSplit;
+        float shake = s.shake;
+        float camPunch = s.camPunch;
+        float camTilt = s.camTilt;
+        float pulse = s.pulse;
+        float sway = s.sway;
+        float tilt = s.tiltParallax;
+        float swipe = s.swipeParallax;
+        float fxRipple = s.fxRipple;
+        boolean depthDrift = s.depthDrift;
+        float rigAmount = s.rigAmount;
+        try {
+            if (s.reduceFlashing) {
+                // No whole-screen flashes; glitches and beat flares gentle and rare.
+                s.flash = Math.min(s.flash, 0.15f);
+                s.beatFlare = Math.min(s.beatFlare, 0.35f);
+                s.fxGlitch = Math.min(s.fxGlitch, 0.25f);
+                s.fxSplit = Math.min(s.fxSplit, 0.4f);
+            }
+            if (s.reduceMotion) {
+                s.shake = 0f;
+                s.camPunch = 0f;
+                s.camTilt = 0f;
+                s.pulse = Math.min(s.pulse, 0.3f);
+                s.sway = Math.min(s.sway, 0.4f);
+                s.tiltParallax = Math.min(s.tiltParallax, 0.25f);
+                s.swipeParallax = Math.min(s.swipeParallax, 0.25f);
+                s.fxRipple = Math.min(s.fxRipple, 0.3f);
+                s.depthDrift = false;
+                s.rigAmount = Math.min(s.rigAmount, 0.3f);
+            }
+            drawLook(canvas, w, h, audio, s, dt);
+        } finally {
+            s.flash = flash;
+            s.beatFlare = beatFlare;
+            s.fxGlitch = fxGlitch;
+            s.fxSplit = fxSplit;
+            s.shake = shake;
+            s.camPunch = camPunch;
+            s.camTilt = camTilt;
+            s.pulse = pulse;
+            s.sway = sway;
+            s.tiltParallax = tilt;
+            s.swipeParallax = swipe;
+            s.fxRipple = fxRipple;
+            s.depthDrift = depthDrift;
+            s.rigAmount = rigAmount;
+        }
+    }
+
+    private void drawLook(Canvas canvas, int w, int h, AudioAnalyzer audio, WallpaperSettings s, float dt) {
         boolean tapRipple = s.tapEffect == WallpaperSettings.TAP_RIPPLE;
         boolean effectsPaused = saving && s.saverPausesEffects;
         if (!effectsPaused && ShaderEffects.wanted(s, canvas, tapRipple) && (fx == null || !fx.failed())) {
@@ -350,6 +410,7 @@ final class WallpaperRenderer {
 
     private void drawFrame(Canvas canvas, int w, int h, AudioAnalyzer audio, WallpaperSettings s, float dt) {
         time += dt;
+        glideCoverHues(dt);
         swayPhase += dt * s.swaySpeed;
         // With the color cycle off, colors are exactly as set (the phase another look's
         // cycle reached must not linger after switching looks).
@@ -461,6 +522,38 @@ final class WallpaperRenderer {
     private SeasonLayer seasons;
     private Weather.State liveWeather = new Weather.State(Weather.CLEAR, 0f, 0f);
 
+    private float[] coverTarget;
+    private float[] coverShown;
+
+    /**
+     * The playing song's cover's two main hues (see {@link ImageStore#accentHues}),
+     * or null when nothing plays; looks using the cover's colors glide to them.
+     */
+    void setCoverHues(float[] hues) {
+        coverTarget = hues;
+        if (hues != null && coverShown == null) {
+            coverShown = accentHues.clone();
+        }
+    }
+
+    /** Moves the shown cover colors toward the song's (or back to the picture's), over a second or so. */
+    private void glideCoverHues(float dt) {
+        if (coverShown == null) {
+            return;
+        }
+        float[] to = coverTarget != null ? coverTarget : accentHues;
+        float k = Math.min(1f, dt * 2.5f);
+        boolean settled = true;
+        for (int i = 0; i < 2; i++) {
+            float d = ((to[i] - coverShown[i]) % 360f + 540f) % 360f - 180f;
+            coverShown[i] = (coverShown[i] + d * k + 360f) % 360f;
+            settled &= Math.abs(d) < 0.5f;
+        }
+        if (settled && coverTarget == null) {
+            coverShown = null;
+        }
+    }
+
     /** The weather outside, for looks that follow it. */
     void setLiveWeather(Weather.State state) {
         if (state != null) {
@@ -482,13 +575,14 @@ final class WallpaperRenderer {
                 seasons = new SeasonLayer(density);
             }
             float amount = s.weatherAmount * 1.2f * (saving ? 0.5f : 1f);
-            if (kind == SeasonLayer.WINTER) {
+            if (kind == SeasonLayer.WINTER || (kind == SeasonLayer.CHRISTMAS && !SeasonLayer.southern)) {
                 // The winter lights' snow is the Snow weather's own soft flakes, a little lighter.
                 if (weather == null) {
                     weather = new WeatherLayer(density);
                 }
                 weather.draw(canvas, w, h, Weather.SNOW, Math.min(1f, amount * 0.6f), 0.15f, bass, beat, dt);
             }
+            seasons.setGentle(s.reduceFlashing);
             seasons.draw(canvas, w, h, kind, Math.min(1f, amount), 0.15f, bass, beat, dt);
             return;
         }
@@ -500,6 +594,7 @@ final class WallpaperRenderer {
         }
         float strength = intensity * s.weatherAmount * 1.4f * (saving ? 0.5f : 1f);
         // Natural colors: the look's colors and hue shift never tint the weather.
+        weather.setGentleLightning(s.reduceFlashing);
         weather.draw(canvas, w, h, kind, Math.min(1f, strength), wind, bass, beat, dt);
     }
 
@@ -1118,9 +1213,11 @@ final class WallpaperRenderer {
                 hsv[2] = 1f;
                 return Color.HSVToColor(hsv);
             default:
-                // Blend between the image's two main hues along the shorter way round.
-                float from = accentHues[0];
-                float delta = accentHues[1] - from;
+                // Blend between the image's (or the song cover's) two main hues the shorter way round.
+                float[] hues = s.colorMode == WallpaperSettings.COLOR_COVER && coverShown != null
+                        ? coverShown : accentHues;
+                float from = hues[0];
+                float delta = hues[1] - from;
                 if (delta > 180f) {
                     delta -= 360f;
                 }

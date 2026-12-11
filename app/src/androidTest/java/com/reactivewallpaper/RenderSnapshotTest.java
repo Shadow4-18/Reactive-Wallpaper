@@ -103,9 +103,11 @@ public class RenderSnapshotTest {
             WeatherLayer.firstStrikeSeconds = 2f;
         }
         int[] seasons = {SeasonLayer.PETALS, SeasonLayer.LEAVES, SeasonLayer.FIREFLIES, SeasonLayer.WINTER,
-                SeasonLayer.HALLOWEEN};
+                SeasonLayer.HALLOWEEN, SeasonLayer.NEW_YEAR, SeasonLayer.CHRISTMAS, SeasonLayer.VALENTINE,
+                SeasonLayer.LUNAR_NEW_YEAR};
         String[] names = {"85_season_petals", "86_season_leaves", "87_season_fireflies", "88_season_winter",
-                "89_season_halloween"};
+                "89_season_halloween", "90_holiday_new_year", "91_holiday_christmas", "92_holiday_valentine",
+                "93_holiday_lunar_new_year"};
         for (int i = 0; i < seasons.length; i++) {
             int kind = seasons[i];
             snap(names[i], image, true, s -> {
@@ -113,6 +115,13 @@ public class RenderSnapshotTest {
                 s.weatherAmount = 1f;
             });
         }
+        snap("94_reduce_flashing_storm", image, true, s -> {
+            s.weatherMode = Weather.STORM;
+            s.weatherAmount = 1f;
+            s.flash = 1f;
+            s.reduceFlashing = true;
+            s.reduceMotion = true;
+        });
         snap("84_weather_rain_hue_shifted", image, true, s -> {
             s.weatherMode = Weather.RAIN;
             s.weatherAmount = 1f;

@@ -38,6 +38,8 @@ final class WallpaperSettings {
     static final int COLOR_AUTO = 0;
     static final int COLOR_RAINBOW = 1;
     static final int COLOR_CUSTOM = 2;
+    /** The playing song's cover art's colors (the picture's while nothing plays). */
+    static final int COLOR_COVER = 3;
 
     static final int SOURCE_SYSTEM = 0;
     static final int SOURCE_MIC = 1;
@@ -143,6 +145,11 @@ final class WallpaperSettings {
     boolean notifyPulse = false;
     /** Glow in the notifying app's color rather than the look's. */
     boolean notifyUseAppColor = true;
+    // Comfort (a property of the phone's owner, so on every look, including shared ones).
+    /** Tones down flashes, strobing glitches and lightning, for people sensitive to flashing light. */
+    boolean reduceFlashing = false;
+    /** Tones down parallax, shake, camera moves, pulsing and character motion, for motion sensitivity. */
+    boolean reduceMotion = false;
     /** Frame rate cap: 0 = the screen's own, else 30 or 60. */
     int maxFps = 0;
     /** What touching the home screen does. */
@@ -586,6 +593,8 @@ final class WallpaperSettings {
         s.chargeEffect = p.getBoolean("chargeEffect", s.chargeEffect);
         s.notifyPulse = p.getBoolean("notifyPulse", s.notifyPulse);
         s.notifyUseAppColor = p.getBoolean("notifyUseAppColor", s.notifyUseAppColor);
+        s.reduceFlashing = p.getBoolean("reduceFlashing", s.reduceFlashing);
+        s.reduceMotion = p.getBoolean("reduceMotion", s.reduceMotion);
         s.maxFps = p.getInt("maxFps", s.maxFps);
         s.saverPercent = Math.max(5, Math.min(50, p.getInt("saverPercent", s.saverPercent)));
         s.saverWhenHot = p.getBoolean("saverWhenHot", s.saverWhenHot);
@@ -721,6 +730,8 @@ final class WallpaperSettings {
         w.putBoolean("chargeEffect", chargeEffect);
         w.putBoolean("notifyPulse", notifyPulse);
         w.putBoolean("notifyUseAppColor", notifyUseAppColor);
+        w.putBoolean("reduceFlashing", reduceFlashing);
+        w.putBoolean("reduceMotion", reduceMotion);
         w.putInt("maxFps", maxFps);
         w.putInt("saverPercent", saverPercent);
         w.putBoolean("saverWhenHot", saverWhenHot);
@@ -820,6 +831,9 @@ final class WallpaperSettings {
                 || notifyPulse != other.notifyPulse || notifyUseAppColor != other.notifyUseAppColor
                 || saverPercent != other.saverPercent || saverWhenHot != other.saverWhenHot
                 || saverPausesEffects != other.saverPausesEffects;
+        changed |= reduceFlashing != other.reduceFlashing || reduceMotion != other.reduceMotion;
+        reduceFlashing = other.reduceFlashing;
+        reduceMotion = other.reduceMotion;
         saverPercent = other.saverPercent;
         saverWhenHot = other.saverWhenHot;
         saverPausesEffects = other.saverPausesEffects;

@@ -289,6 +289,13 @@ final class WeatherLayer {
         paint.setShader(null);
     }
 
+    private boolean gentleLightning;
+
+    /** For reduced flashing: no sky flash or flicker, only the bolt itself, dimmer. */
+    void setGentleLightning(boolean gentle) {
+        gentleLightning = gentle;
+    }
+
     private void drawLightning(Canvas canvas, int w, int h, float beat, float dt) {
         // Strikes come with big beats (not too often), and every so often in silence too.
         strikeIn -= dt;
@@ -301,14 +308,14 @@ final class WeatherLayer {
         if (flash > 0.01f) {
             // The whole sky lights up for a moment, brightest at the top.
             paint.setStyle(Paint.Style.FILL);
-            int a = (int) (170 * flash);
+            int a = (int) ((gentleLightning ? 40 : 170) * flash);
             paint.setShader(new LinearGradient(0, 0, 0, h, new int[] {Color.argb(a, 225, 232, 255),
                     Color.argb(a / 3, 210, 220, 255)}, null, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
             paint.setShader(null);
         }
         if (boltLife > 0f) {
-            float a = Math.min(1f, boltLife / 0.08f);
+            float a = Math.min(1f, boltLife / 0.08f) * (gentleLightning ? 0.5f : 1f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -332,7 +339,7 @@ final class WeatherLayer {
         // Lightning flickers: a few quick re-flashes before it's gone.
         flash *= (float) Math.pow(0.004, dt);
         boltLife -= dt;
-        if (flickers > 0 && flash < 0.25f) {
+        if (flickers > 0 && flash < 0.25f && !gentleLightning) {
             flickers--;
             flash = 0.55f + 0.35f * random.nextFloat();
             boltLife = Math.max(boltLife, 0.07f);
