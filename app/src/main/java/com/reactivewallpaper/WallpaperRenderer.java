@@ -919,7 +919,9 @@ final class WallpaperRenderer {
     static float[] fit(int bw, int bh, int w, int h, WallpaperSettings s, boolean framed) {
         float sx;
         float sy;
-        switch (framed ? s.fitMode : WallpaperSettings.FIT_FILL) {
+        boolean unfolded = framed && s.usesUnfoldedFraming(w, h);
+        int fitMode = unfolded ? s.unfoldedFitMode : s.fitMode;
+        switch (framed ? fitMode : WallpaperSettings.FIT_FILL) {
             case WallpaperSettings.FIT_FIT:
                 sx = sy = Math.min(w / (float) bw, h / (float) bh);
                 break;
@@ -937,11 +939,11 @@ final class WallpaperRenderer {
                 sx = sy = Math.max(w / (float) bw, h / (float) bh);
                 break;
         }
-        float userZoom = framed ? s.imageZoom : 1f;
+        float userZoom = !framed ? 1f : unfolded ? s.unfoldedZoom : s.imageZoom;
         sx *= userZoom;
         sy *= userZoom;
-        float panX = framed ? s.imagePanX * w : 0f;
-        float panY = framed ? s.imagePanY * h : 0f;
+        float panX = !framed ? 0f : (unfolded ? s.unfoldedPanX : s.imagePanX) * w;
+        float panY = !framed ? 0f : (unfolded ? s.unfoldedPanY : s.imagePanY) * h;
         return new float[] {sx, sy, panX, panY};
     }
 

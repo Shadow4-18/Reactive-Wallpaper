@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
     private PreviewView preview;
     /** Holds the preview and its full-screen button; sized to the screen's shape. */
     private FrameLayout previewFrame;
+    /** Foldables: whether the framing controls and the preview are for the unfolded (inner) screen. */
+    private boolean editUnfolded;
     private PreviewView.FramingListener framing;
     private android.app.Dialog fullScreen;
     private android.app.Dialog tourCard;
@@ -137,20 +139,39 @@ public class MainActivity extends Activity {
         framing = new PreviewView.FramingListener() {
             @Override
             public void onMove(float dx, float dy) {
-                settings.imagePanX = Controls.clamp(settings.imagePanX + dx, -0.5f, 0.5f);
-                settings.imagePanY = Controls.clamp(settings.imagePanY + dy, -0.5f, 0.5f);
+                if (editingUnfolded()) {
+                    settings.unfoldedPanX = Controls.clamp(settings.unfoldedPanX + dx, -0.5f, 0.5f);
+                    settings.unfoldedPanY = Controls.clamp(settings.unfoldedPanY + dy, -0.5f, 0.5f);
+                } else {
+                    settings.imagePanX = Controls.clamp(settings.imagePanX + dx, -0.5f, 0.5f);
+                    settings.imagePanY = Controls.clamp(settings.imagePanY + dy, -0.5f, 0.5f);
+                }
                 preview.setSettings(settings);
             }
 
             @Override
             public void onZoom(float factor) {
-                settings.imageZoom = Controls.clamp(settings.imageZoom * factor, 0.5f, 3f);
+                if (editingUnfolded()) {
+                    settings.unfoldedZoom = Controls.clamp(settings.unfoldedZoom * factor, 0.5f, 3f);
+                } else {
+                    settings.imageZoom = Controls.clamp(settings.imageZoom * factor, 0.5f, 3f);
+                }
                 preview.setSettings(settings);
             }
 
             @Override
             public void onReset() {
-                settings.resetPosition();
+                if (editingUnfolded()) {
+                    settings.unfoldedZoom = 1f;
+                    settings.unfoldedPanX = 0f;
+                    settings.unfoldedPanY = 0f;
+                } else if (settings.unfoldedFraming) {
+                    settings.imageZoom = 1f;
+                    settings.imagePanX = 0f;
+                    settings.imagePanY = 0f;
+                } else {
+                    settings.resetPosition();
+                }
                 preview.setSettings(settings);
             }
 
@@ -175,6 +196,7 @@ public class MainActivity extends Activity {
                 loadPreviewImage();
             }
         });
+        editUnfolded = isUnfoldedNow();
         sizePreviewToScreen();
         loadPreviewImage();
 
@@ -305,16 +327,60 @@ public class MainActivity extends Activity {
                 + "if you like.");
 
         LinearLayout fit = ui.section("Image fit");
+        if (isFoldable()) {
+            ui.toggle(fit, "Frame the unfolded screen separately", () -> s.unfoldedFraming, v -> {
+                if (v && !s.unfoldedFraming) {
+                    // Start the inner screen from the same fit, centered.
+                    s.unfoldedFitMode = s.fitMode;
+                    s.unfoldedZoom = 1f;
+                    s.unfoldedPanX = 0f;
+                    s.unfoldedPanY = 0f;
+                }
+                s.unfoldedFraming = v;
+                editUnfolded = v && isUnfoldedNow();
+                sizePreviewToScreen();
+                buildControls();
+            });
+            if (s.unfoldedFraming) {
+                ui.choice(fit, new String[] {"Folded screen", "Unfolded screen"}, new int[] {0, 1},
+                        editUnfolded ? 1 : 0, v -> {
+                            editUnfolded = v == 1;
+                            sizePreviewToScreen();
+                            buildControls();
+                        });
+                ui.hint(fit, "The settings below and the preview are for the screen picked here. The wallpaper "
+                        + "switches between the two framings as you fold and unfold.");
+            } else {
+                ui.hint(fit, "Foldables: give the nearly square inner screen its own zoom and position.");
+            }
+        }
+        boolean inner = editingUnfolded();
         ui.choiceColumn(fit, new String[] {"Fill (crop to fill the screen)", "Fit (show the whole image)",
                         "Stretch", "Fit width", "Fit height"},
                 new int[] {WallpaperSettings.FIT_FILL, WallpaperSettings.FIT_FIT, WallpaperSettings.FIT_STRETCH,
                         WallpaperSettings.FIT_WIDTH, WallpaperSettings.FIT_HEIGHT},
-                s.fitMode, v -> s.fitMode = v);
-        ui.slider(fit, "Zoom", 0.5f, 3f, () -> s.imageZoom, v -> s.imageZoom = v, v -> Math.round(v * 100) + "%");
-        ui.slider(fit, "Horizontal position", -0.5f, 0.5f, () -> s.imagePanX, v -> s.imagePanX = v,
-                Controls::position);
-        ui.slider(fit, "Vertical position", -0.5f, 0.5f, () -> s.imagePanY, v -> s.imagePanY = v,
-                Controls::position);
+                inner ? s.unfoldedFitMode : s.fitMode, v -> {
+                    if (inner) {
+                        s.unfoldedFitMode = v;
+                    } else {
+                        s.fitMode = v;
+                    }
+                });
+        if (inner) {
+            ui.slider(fit, "Zoom", 0.5f, 3f, () -> s.unfoldedZoom, v -> s.unfoldedZoom = v,
+                    v -> Math.round(v * 100) + "%");
+            ui.slider(fit, "Horizontal position", -0.5f, 0.5f, () -> s.unfoldedPanX, v -> s.unfoldedPanX = v,
+                    Controls::position);
+            ui.slider(fit, "Vertical position", -0.5f, 0.5f, () -> s.unfoldedPanY, v -> s.unfoldedPanY = v,
+                    Controls::position);
+        } else {
+            ui.slider(fit, "Zoom", 0.5f, 3f, () -> s.imageZoom, v -> s.imageZoom = v,
+                    v -> Math.round(v * 100) + "%");
+            ui.slider(fit, "Horizontal position", -0.5f, 0.5f, () -> s.imagePanX, v -> s.imagePanX = v,
+                    Controls::position);
+            ui.slider(fit, "Vertical position", -0.5f, 0.5f, () -> s.imagePanY, v -> s.imagePanY = v,
+                    Controls::position);
+        }
         ui.label(fit, "Edges (where the image doesn't reach)");
         ui.choice(fit, new String[] {"Blurred image", "Black"},
                 new int[] {WallpaperSettings.EDGES_BLUR, WallpaperSettings.EDGES_BLACK},
@@ -1134,6 +1200,31 @@ public class MainActivity extends Activity {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         ViewGroup.LayoutParams lp = previewFrame.getLayoutParams();
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
+        rememberScreenShape(dm);
+        if (settings.unfoldedFraming && editUnfolded != isUnfoldedNow()) {
+            // Framing the other screen: the preview takes that screen's shape (portrait).
+            String key = editUnfolded ? "unfoldedAspect" : "foldedAspect";
+            float aspect = editorPrefs().getFloat(key, editUnfolded ? 0.9f : 0.45f);
+            if (wide) {
+                lp.height = (int) (dm.heightPixels * 0.72f);
+                lp.width = (int) (lp.height * aspect);
+            } else {
+                lp.height = (int) (dm.heightPixels * 0.38f);
+                lp.width = (int) (lp.height * aspect);
+                int maxWidth = (int) (dm.widthPixels * 0.8f);
+                if (lp.width > maxWidth) {
+                    lp.width = maxWidth;
+                    lp.height = (int) (maxWidth / aspect);
+                }
+            }
+            int maxWidth = wide ? (int) (dm.widthPixels * 0.42f * 0.9f) : dm.widthPixels;
+            if (lp.width > maxWidth) {
+                lp.width = maxWidth;
+                lp.height = (int) (maxWidth / aspect);
+            }
+            previewFrame.setLayoutParams(lp);
+            return;
+        }
         if (wide) {
             float aspect = dm.widthPixels / (float) Math.max(1, dm.heightPixels);
             lp.height = (int) (dm.heightPixels * 0.72f);
@@ -1150,6 +1241,34 @@ public class MainActivity extends Activity {
             lp.width = (int) (lp.height * screenW / (float) screenH);
         }
         previewFrame.setLayoutParams(lp);
+    }
+
+    /** Whether the phone folds: it has a hinge sensor, or the editor has run on both of its screens. */
+    private boolean isFoldable() {
+        android.content.SharedPreferences p = editorPrefs();
+        return (p.contains("unfoldedAspect") && p.contains("foldedAspect"))
+                || getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle");
+    }
+
+    /** Whether the editor is open on the unfolded (inner) screen right now. */
+    private boolean isUnfoldedNow() {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int shortSide = Math.min(dm.widthPixels, dm.heightPixels);
+        int longSide = Math.max(dm.widthPixels, dm.heightPixels);
+        return WallpaperSettings.unfoldedShape(shortSide, longSide);
+    }
+
+    /** True while the framing controls edit the unfolded screen's framing. */
+    private boolean editingUnfolded() {
+        return settings.unfoldedFraming && editUnfolded;
+    }
+
+    /** Notes this screen's shape (portrait), so the preview can take it when framing it from the other screen. */
+    private void rememberScreenShape(DisplayMetrics dm) {
+        float shortSide = Math.min(dm.widthPixels, dm.heightPixels);
+        float longSide = Math.max(1, Math.max(dm.widthPixels, dm.heightPixels));
+        editorPrefs().edit().putFloat(isUnfoldedNow() ? "unfoldedAspect" : "foldedAspect", shortSide / longSide)
+                .apply();
     }
 
     /** Puts the preview in a frame with a small full-screen button in its corner. */

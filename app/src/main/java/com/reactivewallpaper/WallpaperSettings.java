@@ -256,6 +256,15 @@ final class WallpaperSettings {
     /** -0.5 .. 0.5 of the screen width/height. */
     float imagePanX = 0f;
     float imagePanY = 0f;
+    /**
+     * Foldables: the unfolded (inner, nearly square) screen gets its own framing
+     * below instead of the one above, which then frames only the folded screen.
+     */
+    boolean unfoldedFraming = false;
+    int unfoldedFitMode = FIT_FILL;
+    float unfoldedZoom = 1f;
+    float unfoldedPanX = 0f;
+    float unfoldedPanY = 0f;
     /** What shows where the picture doesn't cover the screen. */
     int edgeStyle = EDGES_BLUR;
     /** Zoom in just enough that motion effects never reveal the edges. */
@@ -649,6 +658,11 @@ final class WallpaperSettings {
         s.imageZoom = p.getFloat("imageZoom", s.imageZoom);
         s.imagePanX = p.getFloat("imagePanX", s.imagePanX);
         s.imagePanY = p.getFloat("imagePanY", s.imagePanY);
+        s.unfoldedFraming = p.getBoolean("unfoldedFraming", s.unfoldedFraming);
+        s.unfoldedFitMode = p.getInt("unfoldedFitMode", s.unfoldedFitMode);
+        s.unfoldedZoom = p.getFloat("unfoldedZoom", s.unfoldedZoom);
+        s.unfoldedPanX = p.getFloat("unfoldedPanX", s.unfoldedPanX);
+        s.unfoldedPanY = p.getFloat("unfoldedPanY", s.unfoldedPanY);
         s.edgeStyle = p.getInt("edgeStyle", s.edgeStyle);
         s.hideEdges = p.getBoolean("hideEdges", s.hideEdges);
         return s;
@@ -781,6 +795,11 @@ final class WallpaperSettings {
         w.putFloat("imageZoom", imageZoom);
         w.putFloat("imagePanX", imagePanX);
         w.putFloat("imagePanY", imagePanY);
+        w.putBoolean("unfoldedFraming", unfoldedFraming);
+        w.putInt("unfoldedFitMode", unfoldedFitMode);
+        w.putFloat("unfoldedZoom", unfoldedZoom);
+        w.putFloat("unfoldedPanX", unfoldedPanX);
+        w.putFloat("unfoldedPanY", unfoldedPanY);
         w.putInt("edgeStyle", edgeStyle);
         w.putBoolean("hideEdges", hideEdges);
     }
@@ -808,6 +827,11 @@ final class WallpaperSettings {
         imageZoom = other.imageZoom;
         imagePanX = other.imagePanX;
         imagePanY = other.imagePanY;
+        unfoldedFraming = other.unfoldedFraming;
+        unfoldedFitMode = other.unfoldedFitMode;
+        unfoldedZoom = other.unfoldedZoom;
+        unfoldedPanX = other.unfoldedPanX;
+        unfoldedPanY = other.unfoldedPanY;
         edgeStyle = other.edgeStyle;
         hideEdges = other.hideEdges;
         rig = other.rig;
@@ -818,6 +842,19 @@ final class WallpaperSettings {
         imageZoom = 1f;
         imagePanX = 0f;
         imagePanY = 0f;
+        unfoldedZoom = 1f;
+        unfoldedPanX = 0f;
+        unfoldedPanY = 0f;
+    }
+
+    /** A screen shaped like an unfolded foldable's inner one (or any landscape screen), not a tall phone screen. */
+    static boolean unfoldedShape(int w, int h) {
+        return w >= h * 0.7f;
+    }
+
+    /** Whether a {@code w} x {@code h} screen uses the unfolded screen's framing. */
+    boolean usesUnfoldedFraming(int w, int h) {
+        return unfoldedFraming && unfoldedShape(w, h);
     }
 
     /**

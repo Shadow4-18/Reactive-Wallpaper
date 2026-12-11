@@ -32,7 +32,8 @@ final class LookCode {
 
     /** Settings that belong to the phone or the picture, not to a look. */
     private static final String[] LEFT_OUT = {
-            "imageVersion", "mediaType", "rig", "fitMode", "imageZoom", "imagePanX", "imagePanY", "edgeStyle",
+            "imageVersion", "mediaType", "rig", "fitMode", "imageZoom", "imagePanX", "imagePanY",
+            "unfoldedFraming", "unfoldedFitMode", "unfoldedZoom", "unfoldedPanX", "unfoldedPanY", "edgeStyle",
             "hideEdges", "source", "syncSpeakerMs", "syncBluetoothMs", "batterySaver", "sleepMinutes",
             "maxFps", "notifyPulse", "notifyUseAppColor", "saverPercent", "saverWhenHot", "saverPausesEffects", "reduceFlashing", "reduceMotion"};
 
