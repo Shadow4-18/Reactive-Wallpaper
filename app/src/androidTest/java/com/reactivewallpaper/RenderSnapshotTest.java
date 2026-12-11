@@ -294,6 +294,30 @@ public class RenderSnapshotTest {
                 s.rigAmount = 1f;
                 s.subjectRim = 0.8f;
             });
+            // Two figures, a tail, a hair layer and a singing mouth (exercises every rig layer).
+            CharacterRig full = CharacterRig.guess(grid, 96, gh);
+            full.guessEyes(image.getWidth(), image.getHeight());
+            full.talk = true;
+            full.addBone(0, CharacterRig.HIPS, 0.8f, 0.85f, CharacterRig.KIND_SWING);
+            full.newHairMask(image.getWidth(), image.getHeight());
+            for (int y = 0; y < full.hairH / 2; y++) {
+                for (int x = 0; x < full.hairW; x++) {
+                    full.hairMask[y * full.hairW + x] = 1;
+                }
+            }
+            CharacterRig second = full.copy();
+            second.more.clear();
+            second.bones.clear();
+            second.hairMask = null;
+            for (int j = 0; j < CharacterRig.COUNT; j++) {
+                second.x[j] = Math.min(1f, second.x[j] * 0.5f + 0.5f);
+            }
+            full.more.add(second);
+            String fullRig = full.encode();
+            snap("6E_subject_rig_layers", image, true, s -> {
+                s.rig = fullRig;
+                s.rigAmount = 1f;
+            });
             tiltX = 1f;
             snap("6C_depth_tilted", image, true, s -> {
                 s.depth3d = 1f;

@@ -50,6 +50,10 @@ final class AudioAnalyzer {
     private float bass;
     private float highTarget;
     private float high;
+    // Vocals: the singing range against its own recent peak, so syllables rise and fall.
+    private float voiceTarget;
+    private float voice;
+    private float voicePeak;
     private float level;
     private float beat;
     private float fluxAverage;
@@ -209,6 +213,7 @@ final class AudioAnalyzer {
         level = n > 0 ? total / n : 0f;
         bass = bassTarget > bass ? bassTarget : bass + (bassTarget - bass) * fall;
         high = highTarget > high ? highTarget : high + (highTarget - high) * fall;
+        voice += (voiceTarget - voice) * Math.min(1f, dt * (voiceTarget > voice ? 30f : 14f));
         beat *= (float) Math.pow(0.012, dt);
     }
 
@@ -218,6 +223,7 @@ final class AudioAnalyzer {
         }
         bassTarget = 0f;
         highTarget = 0f;
+        voiceTarget = 0f;
     }
 
     /** Runs once per captured audio frame. */
@@ -279,6 +285,21 @@ final class AudioAnalyzer {
             }
             previousRaw[i] = raw[i];
         }
+        float voiceSum = 0f;
+        int voiceCount = 0;
+        for (int i = 0; i < n; i++) {
+            float fMid = MIN_FREQ * (float) Math.pow(ratio, (i + 0.5f) / n);
+            if (fMid >= 280f && fMid <= 3400f) {
+                voiceSum += raw[i];
+                voiceCount++;
+            }
+        }
+        float voiceRaw = voiceCount > 0 ? voiceSum / voiceCount : 0f;
+        voicePeak = Math.max(voiceRaw, voicePeak * (float) Math.pow(0.4, frameDt));
+        float voiceShare = voiceRaw / Math.max(voicePeak, Math.max(noiseFloor, norm * 0.1f));
+        // Only the loud part of each syllable opens the mouth; quiet passages leave it shut.
+        voiceTarget = Math.max(0f, Math.min(1f, (voiceShare - 0.45f) / 0.55f))
+                * Math.min(1f, voiceRaw / Math.max(norm * 0.25f, 1e-6f));
         float bassNorm = bassSum / Math.max(1, bassCount);
         // Loudness against the noise floor, not the auto-gain: silence stays near 0.
         frameLevel = Math.min(1f, frameMax / Math.max(noiseFloor * 4f, 1e-6f));
@@ -310,6 +331,11 @@ final class AudioAnalyzer {
 
     float bass() {
         return bass;
+    }
+
+    /** How much singing (the voice's range, as it rises and falls with each syllable), 0..1. */
+    float voice() {
+        return voice;
     }
 
     /** Average of the mid and high bands, 0..1. */

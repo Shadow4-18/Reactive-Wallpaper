@@ -1622,29 +1622,23 @@ public class MainActivity extends Activity {
                         done.add("Found the subject: it's drawn in front, with a soft light behind it.");
                         int mw = 96;
                         int mh = Math.max(8, Math.round(mw * image.getHeight() / (float) image.getWidth()));
-                        float[] grid = new float[mw * mh];
-                        for (float[] g : SubjectLayer.readMasks(mask, mw, mh)) {
-                            for (int i = 0; i < grid.length; i++) {
-                                grid[i] = Math.max(grid[i], g[i]);
-                            }
+                        List<float[]> grids = SubjectLayer.readMasks(mask, mw, mh);
+                        int ew = Math.min(400, image.getWidth());
+                        int eh = Math.max(1, Math.round(ew * image.getHeight() / (float) image.getWidth()));
+                        Bitmap small = Bitmap.createScaledBitmap(image, ew, eh, true);
+                        int[] px = new int[ew * eh];
+                        small.getPixels(px, 0, ew, 0, 0, ew, eh);
+                        if (small != image) {
+                            small.recycle();
                         }
-                        CharacterRig skeleton = CharacterRig.guess(grid, mw, mh);
-                        if (skeleton != null) {
-                            skeleton.guessEyes(image.getWidth(), image.getHeight());
-                            int ew = Math.min(400, image.getWidth());
-                            int eh = Math.max(1, Math.round(ew * image.getHeight() / (float) image.getWidth()));
-                            Bitmap small = Bitmap.createScaledBitmap(image, ew, eh, true);
-                            int[] px = new int[ew * eh];
-                            small.getPixels(px, 0, ew, 0, 0, ew, eh);
-                            if (small != image) {
-                                small.recycle();
-                            }
-                            eyes = EyeFinder.find(px, ew, eh, skeleton);
-                            skeleton.blink = eyes;
-                            rig = skeleton.encode();
-                            done.add(eyes ? "Placed a character skeleton and found the eyes: it sways, bobs "
-                                    + "with the music and blinks."
-                                    : "Placed a character skeleton: it sways and bobs with the music.");
+                        RigPlacer.Result placed = RigPlacer.place(px, ew, eh, grids, mw, mh);
+                        if (placed != null) {
+                            eyes = placed.faces > 0;
+                            rig = placed.rig.encode();
+                            String who = placed.figures > 1 ? placed.figures + " characters" : "the character";
+                            done.add(eyes ? "Placed a skeleton on " + who + " from the face: it sways, bobs with "
+                                    + "the music, blinks and sings along, and its hair swings on its own layer."
+                                    : "Placed a skeleton on " + who + ": it sways and bobs with the music.");
                         }
                         mask.recycle();
                     } else if (mask != null) {

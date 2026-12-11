@@ -100,11 +100,110 @@ public class CharacterRigTest {
         assertEquals(r.eyeX[1], back.eyeX[1], 1e-3f);
         assertTrue(back.blink);
         // Older skeletons (before eyes) still load, without blinking.
-        String old = r.encode().replaceFirst("^r3;1;1;1;[0-9.,]+;", "r1;1;1;");
-        old = old.substring(0, old.lastIndexOf(';'));
-        old = old.substring(0, old.lastIndexOf(';'));
-        CharacterRig legacy = CharacterRig.decode(old);
+        StringBuilder old = new StringBuilder("r1;1;1");
+        for (int j = 0; j < CharacterRig.COUNT; j++) {
+            old.append(';').append(String.format(java.util.Locale.US, "%.4f,%.4f", r.x[j], r.y[j]));
+        }
+        CharacterRig legacy = CharacterRig.decode(old.toString());
         assertNotNull(legacy);
+        assertEquals(r.x[CharacterRig.HEAD], legacy.x[CharacterRig.HEAD], 1e-3f);
         assertTrue(!legacy.blink);
+    }
+
+    @Test
+    public void bonesComeAndGoWithWhatHangsFromThem() {
+        CharacterRig r = CharacterRig.guess(figure(96, 192), 96, 192);
+        r.guessEyes(96, 192);
+        // A tail from the hips, two bones long; a strand of hair from the right hair's tip.
+        int tail = r.addBone(0, CharacterRig.HIPS, 0.7f, 0.9f, CharacterRig.KIND_SWING);
+        r.addBone(-1, tail, 0.8f, 0.95f, CharacterRig.KIND_SWING);
+        r.addBone(0, CharacterRig.R_HAIR3, 0.7f, 0.6f, CharacterRig.KIND_HAIR);
+        assertEquals(3, r.bones.size());
+        // Removing the right hair takes its joints below and the strand hanging from them.
+        r.remove(0, CharacterRig.R_HAIR1);
+        assertTrue(!r.used(CharacterRig.R_HAIR1) && !r.used(CharacterRig.R_HAIR3));
+        assertTrue(r.used(CharacterRig.L_HAIR1));
+        assertEquals(2, r.bones.size());
+        // Removing the tail's first bone takes the second.
+        r.removeBone(0);
+        assertEquals(0, r.bones.size());
+        // The hips stay.
+        r.remove(0, CharacterRig.HIPS);
+        assertTrue(r.used(CharacterRig.HIPS));
+        r.restore(0, false, true);
+        assertTrue(r.used(CharacterRig.R_HAIR3));
+    }
+
+    @Test
+    public void twoFiguresBonesEyesAndHairSurviveSaving() {
+        CharacterRig r = CharacterRig.guess(figure(96, 192), 96, 192);
+        r.guessEyes(96, 192);
+        r.eyeAngle[1] = 0.3f;
+        r.talk = true;
+        CharacterRig second = r.copy();
+        second.x[CharacterRig.HEAD] = 0.8f;
+        r.more.add(second);
+        r.addBone(1, CharacterRig.HEAD, 0.85f, 0.3f, CharacterRig.KIND_HAIR);
+        r.remove(1, CharacterRig.L_ELBOW);
+        r.newHairMask(96, 192);
+        for (int i = 0; i < r.hairMask.length; i += 7) {
+            r.hairMask[i] = 1;
+        }
+        CharacterRig back = CharacterRig.decode(r.encode());
+        assertNotNull(back);
+        assertEquals(2, back.figures());
+        assertEquals(0.8f, back.figure(1).x[CharacterRig.HEAD], 1e-3f);
+        assertTrue(!back.figure(1).used(CharacterRig.L_HAND));
+        assertEquals(1, back.bones.size());
+        assertEquals(1, back.bones.get(0).parentFigure);
+        assertEquals(0.3f, back.eyeAngle[1], 1e-3f);
+        assertTrue(back.talk);
+        assertEquals(r.mouthX, back.mouthX, 1e-3f);
+        assertEquals(java.util.Arrays.toString(r.hairMask), java.util.Arrays.toString(back.hairMask));
+        assertTrue(back.hasHairLayer());
+        // Removing the second figure takes its bone.
+        back.removeFigure(1);
+        assertEquals(1, back.figures());
+        assertEquals(0, back.bones.size());
+    }
+
+    @Test
+    public void theMouthOpensWithTheSinging() {
+        CharacterRig r = CharacterRig.guess(figure(96, 192), 96, 192);
+        r.guessEyes(96, 192);
+        r.talk = true;
+        assertTrue("mouth below the eyes", r.mouthY > r.eyeY[0]);
+        for (int i = 0; i < 30; i++) {
+            r.animate(1f / 60f, 0f, 0f, -1f, 0.5f, 0f);
+        }
+        assertEquals(0f, r.mouthOpen(), 0.01f);
+        float most = 0f;
+        for (int i = 0; i < 30; i++) {
+            r.animate(1f / 60f, 0f, 0f, -1f, 0.5f, 0.9f);
+            most = Math.max(most, r.mouthOpen());
+        }
+        assertTrue("open " + most, most > 0.6f);
+        for (int i = 0; i < 30; i++) {
+            r.animate(1f / 60f, 0f, 0f, -1f, 0.5f, 0f);
+        }
+        assertTrue("shut again " + r.mouthOpen(), r.mouthOpen() < 0.1f);
+    }
+
+    @Test
+    public void addedSwingingPartsMoveOnTheirOwn() {
+        int pw = 1000;
+        int ph = 2000;
+        CharacterRig r = CharacterRig.guess(figure(96, 192), 96, 192);
+        int tail = r.addBone(0, CharacterRig.HIPS, 0.75f, 0.85f, CharacterRig.KIND_SWING);
+        r.animate(0.016f, 0f, 0f, -1f, 0f);
+        r.prepare(pw, ph);
+        float travel = 0f;
+        for (int i = 0; i < 120; i++) {
+            r.animate(1f / 60f, 0.5f, 0f, -1f, 1f);
+            r.prepare(pw, ph);
+        }
+        float[] posed = r.posedBone(tail, pw, ph);
+        travel = (float) Math.hypot(posed[0] - 0.75f * pw, posed[1] - 0.85f * ph);
+        assertTrue("tail moved " + travel, travel > 2f);
     }
 }
