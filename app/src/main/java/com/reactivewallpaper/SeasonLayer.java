@@ -162,6 +162,9 @@ final class SeasonLayer {
     private float lastBeat;
     private float rocketCooldown;
     private boolean gentle;
+    private float flashX;
+    private float flashY;
+    private float flashLife;
 
     SeasonLayer(float density) {
         this.density = density;
@@ -506,13 +509,23 @@ final class SeasonLayer {
             rocketY[r] -= climb;
             float px = rocketX[r] * w;
             float py = rocketY[r] * h;
-            paint.setStrokeWidth(2f * density);
-            paint.setColor(0x99FFE2B0);
-            canvas.drawLine(px, py, px, py + 0.05f * h, paint);
-            drawGlow(canvas, px, py, 6f * density, 0xFFFFE8C0, 0.9f);
+            paint.setStrokeWidth(2.5f * density);
+            paint.setColor(0xCCFFE2B0);
+            canvas.drawLine(px, py, px, py + 0.06f * h, paint);
+            drawGlow(canvas, px, py, 12f * density, 0xFFFFE8C0, 1f);
             if (rocketY[r] <= rocketTop[r]) {
                 rocketLive[r] = false;
-                burst(rocketX[r], rocketY[r], rocketPower[r], strength);
+                burst(rocketX[r], rocketY[r], rocketPower[r], strength, w / (float) h);
+                flashX = px;
+                flashY = py;
+                flashLife = 0.35f;
+            }
+        }
+        // A soft bloom where a rocket just burst (none in gentle mode).
+        if (flashLife > 0f) {
+            flashLife -= dt;
+            if (!gentle) {
+                drawGlow(canvas, flashX, flashY, 90f * density, 0xFFFFF0D0, Math.max(0f, flashLife / 0.35f) * 0.5f);
             }
         }
         // Sparks: fly out, slow down, fall and fade; each draws a short streak behind it.
@@ -532,10 +545,11 @@ final class SeasonLayer {
             float a = Math.min(1f, life * 1.6f) * twinkle;
             float px = sparkX[k] * w;
             float py = sparkY[k] * h;
-            paint.setStrokeWidth(1.6f * density);
-            paint.setColor(sparkColor[k] & 0x00FFFFFF | ((int) (200 * a) << 24));
-            canvas.drawLine(px, py, px - sparkVx[k] * w * 0.06f, py - sparkVy[k] * h * 0.06f, paint);
-            drawGlow(canvas, px, py, 5f * density * (0.6f + 0.6f * life), sparkColor[k], a);
+            paint.setStrokeWidth(2.2f * density);
+            paint.setColor(sparkColor[k] & 0x00FFFFFF | ((int) (235 * a) << 24));
+            canvas.drawLine(px, py, px - sparkVx[k] * w * 0.12f, py - sparkVy[k] * h * 0.12f, paint);
+            drawGlow(canvas, px, py, 10f * density * (0.6f + 0.6f * life), sparkColor[k], a);
+            drawGlow(canvas, px, py, 3f * density, 0xFFFFFFFF, a * 0.8f);
         }
         paint.setStyle(Paint.Style.FILL);
     }
@@ -554,11 +568,11 @@ final class SeasonLayer {
     }
 
     /** A ring of sparks in one or two colors; stronger beats make bigger bursts. */
-    private void burst(float bx, float by, float power, float strength) {
-        int n = Math.round((gentle ? 26 : 46) * (0.5f + 0.5f * strength) * (0.7f + 0.5f * power));
+    private void burst(float bx, float by, float power, float strength, float aspect) {
+        int n = Math.round((gentle ? 36 : 64) * (0.5f + 0.5f * strength) * (0.7f + 0.5f * power));
         int c1 = FIREWORK_COLORS[random.nextInt(FIREWORK_COLORS.length)];
         int c2 = random.nextFloat() < 0.4f ? FIREWORK_COLORS[random.nextInt(FIREWORK_COLORS.length)] : c1;
-        float speed = (gentle ? 0.22f : 0.32f) * (0.7f + 0.5f * power);
+        float speed = (gentle ? 0.28f : 0.42f) * (0.7f + 0.5f * power);
         float turn = random.nextFloat() * 6.28f;
         for (int i = 0; i < n; i++) {
             int k = nextSpark;
@@ -567,9 +581,10 @@ final class SeasonLayer {
             float v = speed * (0.85f + 0.3f * random.nextFloat());
             sparkX[k] = bx;
             sparkY[k] = by;
-            sparkVx[k] = (float) Math.cos(angle) * v * 0.62f;
-            sparkVy[k] = (float) Math.sin(angle) * v * 0.35f;
-            sparkMax[k] = 1.1f + random.nextFloat() * 0.6f;
+            // Speeds in screen widths, so the burst is round on any screen shape.
+            sparkVx[k] = (float) Math.cos(angle) * v;
+            sparkVy[k] = (float) Math.sin(angle) * v * aspect;
+            sparkMax[k] = 1.4f + random.nextFloat() * 0.7f;
             sparkLife[k] = sparkMax[k];
             sparkColor[k] = i % 2 == 0 ? c1 : c2;
         }
