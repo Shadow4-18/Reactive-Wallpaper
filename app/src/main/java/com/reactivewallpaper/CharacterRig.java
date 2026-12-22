@@ -1368,27 +1368,50 @@ final class CharacterRig {
                 }
             }
             matrix.mapPoints(mouthVerts, 0, mouthPoints, 0, (MOUTH_U + 1) * (MOUTH_V + 1));
-            // The opening: between the lips' line and the dropped lip, exactly.
+            // The opening: between the lips' line and the dropped lip, reaching a
+            // little under the lip (the jaw patch covers that), so no seam shows.
             mouthPath.reset();
+            float under = 1.5f / Math.max(0.01f, sy);
+            int first = -1;
+            int last = -1;
             for (int i = 0; i <= MOUTH_U; i++) {
+                float u = -side + 2f * side * i / MOUTH_U;
+                if (jawShape(u / lips) > 0f || (i < MOUTH_U && jawShape((u + 2f * side / MOUTH_U) / lips) > 0f)) {
+                    if (first < 0) {
+                        first = i;
+                    }
+                    last = i;
+                }
+            }
+            if (first < 0) {
+                continue;
+            }
+            last = Math.min(MOUTH_U, last + 1);
+            for (int i = first; i <= last; i++) {
                 float u = -side + 2f * side * i / MOUTH_U;
                 skin(mx + u * ux, my + u * uy, mouthPoint);
                 mouthPoint[0] *= sx;
                 mouthPoint[1] *= sy;
                 matrix.mapPoints(mouthPoint);
-                if (i == 0) {
+                if (i == first) {
                     mouthPath.moveTo(mouthPoint[0], mouthPoint[1]);
                 } else {
                     mouthPath.lineTo(mouthPoint[0], mouthPoint[1]);
                 }
             }
-            for (int i = MOUTH_U; i >= 0; i--) {
-                mouthPath.lineTo(mouthVerts[i * 2], mouthVerts[i * 2 + 1]);
+            for (int i = last; i >= first; i--) {
+                float u = -side + 2f * side * i / MOUTH_U;
+                float shape = jawShape(u / lips);
+                float d = shape > 0f ? drop * shape + under : 0f;
+                skin(mx + u * ux - d * uy, my + u * uy + d * ux, mouthPoint);
+                mouthPoint[0] *= sx;
+                mouthPoint[1] *= sy;
+                matrix.mapPoints(mouthPoint);
+                mouthPath.lineTo(mouthPoint[0], mouthPoint[1]);
             }
             mouthPath.close();
             int alpha = paint.getAlpha();
-            mouthPaint.setStyle(Paint.Style.FILL_AND_STROKE);
-            mouthPaint.setStrokeWidth(1f);
+            mouthPaint.setStyle(Paint.Style.FILL);
             mouthPaint.setColor(0xFF2A0A12);
             mouthPaint.setAlpha(alpha);
             canvas.drawPath(mouthPath, mouthPaint);
