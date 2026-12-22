@@ -908,7 +908,7 @@ final class CharacterRig {
     /** The mouth opens with the singing: quickly on each syllable, closing between them. */
     private void animateMouth(float dt, float voice) {
         voiceLevel += (voice - voiceLevel) * Math.min(1f, dt * (voice > voiceLevel ? 30f : 14f));
-        float want = Math.max(0f, Math.min(1f, (voiceLevel - 0.15f) / 0.55f));
+        float want = Math.max(0f, Math.min(1f, (voiceLevel - 0.1f) / 0.5f));
         // Eased, so the jaw swings rather than snaps.
         want = want * want * (3f - 2f * want);
         open += (want - open) * Math.min(1f, dt * (want > open ? 18f : 10f));
