@@ -321,7 +321,7 @@ public class RigActivity extends Activity {
         } else {
             hint.setText("Drag each dot onto that part of the character; tap one to pick it, then add a bone "
                     + "hanging from it or remove it. Green: eyes (squares size them, the round handle turns "
-                    + "them). Orange: the mouth, for singing. Pinch to zoom, two fingers move around.");
+                    + "them). Orange: the mouth, for singing (its round handle turns it). Pinch to zoom, two fingers move around.");
         }
     }
 
@@ -518,6 +518,7 @@ public class RigActivity extends Activity {
         static final int EYE_TURN = 5;
         static final int MOUTH = 6;
         static final int MOUTH_WIDTH = 7;
+        static final int MOUTH_TURN = 8;
         int type;
         int figure;
         int index;
@@ -618,8 +619,13 @@ public class RigActivity extends Activity {
                 if (fig.mouthX >= 0f && fig.talk) {
                     float mx = sx(fig.mouthX);
                     float my = sy(fig.mouthY);
+                    float c = (float) Math.cos(fig.mouthAngle);
+                    float s = (float) Math.sin(fig.mouthAngle);
+                    float half = fig.mouthW * bw / 2f;
+                    float reach = dp(26);
                     list.add(new Handle(Handle.MOUTH, f, 0, mx, my));
-                    list.add(new Handle(Handle.MOUTH_WIDTH, f, 0, mx + fig.mouthW * bw / 2f, my));
+                    list.add(new Handle(Handle.MOUTH_WIDTH, f, 0, mx + c * half, my + s * half));
+                    list.add(new Handle(Handle.MOUTH_TURN, f, 0, mx + s * reach, my - c * reach));
                 }
                 if (fig.blink) {
                     for (int side = 0; side < 2; side++) {
@@ -719,7 +725,11 @@ public class RigActivity extends Activity {
                     float mx = sx(fig.mouthX);
                     float my = sy(fig.mouthY);
                     float half = fig.mouthW * bw / 2f;
+                    canvas.save();
+                    canvas.rotate((float) Math.toDegrees(fig.mouthAngle), mx, my);
                     canvas.drawLine(mx - half, my, mx + half, my, eye);
+                    canvas.drawLine(mx, my, mx, my - dp(26) + dp(6), eye);
+                    canvas.restore();
                 }
             }
             for (Handle hd : handles()) {
@@ -744,9 +754,10 @@ public class RigActivity extends Activity {
                         canvas.drawCircle(hd.x, hd.y, dp(active ? 7 : 5), eye);
                         break;
                     case Handle.EYE_TURN:
+                    case Handle.MOUTH_TURN:
                         eye.setStyle(Paint.Style.STROKE);
                         eye.setStrokeWidth(dp(2));
-                        eye.setColor(0xFF3DFF8F);
+                        eye.setColor(hd.type == Handle.EYE_TURN ? 0xFF3DFF8F : 0xFFFF9A3D);
                         canvas.drawCircle(hd.x, hd.y, dp(active ? 8 : 6), eye);
                         break;
                     default: {
@@ -787,6 +798,8 @@ public class RigActivity extends Activity {
                     return side + " turn";
                 case Handle.MOUTH:
                     return "Mouth" + who;
+                case Handle.MOUTH_TURN:
+                    return "Mouth turn";
                 default:
                     return "Mouth width";
             }
@@ -988,9 +1001,19 @@ public class RigActivity extends Activity {
                     fig.mouthX = nx;
                     fig.mouthY = ny;
                     break;
-                default:
-                    fig.mouthW = CharacterRig.clampEye(2f * Math.abs(ex - sx(fig.mouthX)) / bw);
+                case Handle.MOUTH_TURN: {
+                    float dx = ex - sx(fig.mouthX);
+                    float dy = ey - sy(fig.mouthY);
+                    fig.mouthAngle = CharacterRig.clampAngle((float) Math.atan2(dx, -dy));
                     break;
+                }
+                default: {
+                    float dx = ex - sx(fig.mouthX);
+                    float dy = ey - sy(fig.mouthY);
+                    float along = dx * (float) Math.cos(fig.mouthAngle) + dy * (float) Math.sin(fig.mouthAngle);
+                    fig.mouthW = CharacterRig.clampEye(2f * Math.abs(along) / bw);
+                    break;
+                }
             }
         }
     }

@@ -110,6 +110,8 @@ final class CharacterRig {
     float mouthX = -1f;
     float mouthY;
     float mouthW = 0.04f;
+    /** The mouth's turn (radians, clockwise), for tilted heads. */
+    float mouthAngle;
     /** Moves the mouth with the vocals. */
     boolean talk;
 
@@ -167,6 +169,7 @@ final class CharacterRig {
         mouthX = c.mouthX;
         mouthY = c.mouthY;
         mouthW = c.mouthW;
+        mouthAngle = c.mouthAngle;
         talk = c.talk;
     }
 
@@ -186,6 +189,7 @@ final class CharacterRig {
         r.mouthX = mouthX;
         r.mouthY = mouthY;
         r.mouthW = mouthW;
+        r.mouthAngle = mouthAngle;
         r.talk = talk;
         return r;
     }
@@ -223,6 +227,8 @@ final class CharacterRig {
         mouthX = clamp01(((ax + bx) / 2f + nx * drop) / pictureWidth);
         mouthY = clamp01(((ay + by) / 2f + ny * drop) / pictureHeight);
         mouthW = clampEye(0.34f * spacing / pictureWidth);
+        float turn = (float) Math.atan2(by - ay, bx - ax);
+        mouthAngle = Math.abs(turn) > 0.08f ? clampAngle(turn) : 0f;
     }
 
     // ---- adding and removing ----
@@ -396,7 +402,8 @@ final class CharacterRig {
                             .put(round(fig.eyeH[side])).put(round(fig.eyeAngle[side]));
                 }
                 jf.put("e", eyes);
-                jf.put("m", new JSONArray().put(round(fig.mouthX)).put(round(fig.mouthY)).put(round(fig.mouthW)));
+                jf.put("m", new JSONArray().put(round(fig.mouthX)).put(round(fig.mouthY)).put(round(fig.mouthW))
+                        .put(round(fig.mouthAngle)));
                 jf.put("t", fig.talk ? 1 : 0);
                 figs.put(jf);
             }
@@ -564,6 +571,7 @@ final class CharacterRig {
                 fig.mouthX = mx < 0f ? -1f : clamp01(mx);
                 fig.mouthY = clamp01((float) m.getDouble(1));
                 fig.mouthW = clampEye((float) m.getDouble(2));
+                fig.mouthAngle = clampAngle((float) m.optDouble(3, 0));
                 fig.talk = jf.optInt("t", 0) == 1;
                 if (r == null) {
                     r = fig;
@@ -900,15 +908,20 @@ final class CharacterRig {
     /** The mouth opens with the singing: quickly on each syllable, closing between them. */
     private void animateMouth(float dt, float voice) {
         voiceLevel += (voice - voiceLevel) * Math.min(1f, dt * (voice > voiceLevel ? 30f : 14f));
-        float want = Math.max(0f, Math.min(1f, (voiceLevel - 0.12f) / 0.6f));
-        // A held note still moves a little, as a singer's jaw does.
-        want *= 0.8f + 0.2f * (float) Math.sin(time * 9.5f);
-        open += (want - open) * Math.min(1f, dt * (want > open ? 25f : 12f));
+        float want = Math.max(0f, Math.min(1f, (voiceLevel - 0.15f) / 0.55f));
+        // Eased, so the jaw swings rather than snaps.
+        want = want * want * (3f - 2f * want);
+        open += (want - open) * Math.min(1f, dt * (want > open ? 18f : 10f));
     }
 
     /** How shut the eyes are now, 0..1 (for tests). */
     float eyesClosed() {
         return blink ? closed : 0f;
+    }
+
+    /** Holds the mouths this open, 0..1 (for tests). */
+    void holdMouth(float amount) {
+        open = amount;
     }
 
     /** How open the mouths are now, 0..1 (for tests). */
@@ -1178,17 +1191,10 @@ final class CharacterRig {
                     top = ey - Math.max(ry, r);
                     bottom = ey + Math.max(ry, r);
                 } else {
-                    if (fig.mouthX < 0f) {
-                        continue;
+                    if (fig.mouthX >= 0f) {
+                        patches[f * 3 + 2] = mouthPatch(bitmap, fig, pw, ph);
                     }
-                    // From the lips' line down toward the chin.
-                    float mw = fig.mouthW * pw;
-                    float mx = fig.mouthX * pw;
-                    float my = fig.mouthY * ph;
-                    left = mx - 0.9f * mw;
-                    right = mx + 0.9f * mw;
-                    top = my;
-                    bottom = my + 1.1f * mw;
+                    continue;
                 }
                 android.graphics.Rect rect = new android.graphics.Rect(Math.max(0, Math.round(left * sx)),
                         Math.max(0, Math.round(top * sy)),
@@ -1280,14 +1286,48 @@ final class CharacterRig {
 
     // ---- the mouth ----
 
-    private static final int MOUTH_MESH = 10;
+    /** The jaw patch's grid: fine across, so its top edge follows the opening's curve. */
+    private static final int MOUTH_U = 24;
+    private static final int MOUTH_V = 8;
+    /** The jaw patch reaches this far either side of the mouth's middle, and this far down (times its width). */
+    private static final float MOUTH_SIDE = 0.9f;
+    private static final float MOUTH_DOWN = 1.1f;
     private final Path mouthPath = new Path();
+    private final Path tonguePath = new Path();
     private final Paint mouthPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float[] mouthPoint = new float[2];
+    private final float[] mouthVerts = new float[(MOUTH_U + 1) * (MOUTH_V + 1) * 2];
+    private final float[] mouthPoints = new float[(MOUTH_U + 1) * (MOUTH_V + 1) * 2];
+
+    /** The picture from the lips' line down toward the chin, cut square to the mouth's turn. */
+    private static Bitmap mouthPatch(Bitmap bitmap, CharacterRig fig, int pw, int ph) {
+        float sx = bitmap.getWidth() / (float) pw;
+        float sy = bitmap.getHeight() / (float) ph;
+        float mw = fig.mouthW * pw;
+        int w = Math.round(2f * MOUTH_SIDE * mw * sx);
+        int h = Math.round(MOUTH_DOWN * mw * sy);
+        if (w < 3 || h < 3) {
+            return null;
+        }
+        Bitmap patch = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Matrix m = new Matrix();
+        m.setTranslate(-fig.mouthX * pw * sx, -fig.mouthY * ph * sy);
+        m.postRotate((float) -Math.toDegrees(fig.mouthAngle));
+        m.postTranslate(w / 2f, 0f);
+        new Canvas(patch).drawBitmap(bitmap, m, new Paint(Paint.FILTER_BITMAP_FLAG));
+        return patch;
+    }
+
+    /** How far the jaw drops across the mouth (-1..1 from corner to corner): round at the bottom, none at the corners. */
+    private static float jawShape(float across) {
+        float t = 1f - across * across;
+        return t <= 0f ? 0f : (float) Math.pow(t, 0.6);
+    }
 
     /**
      * Opens each talking figure's mouth: the lower lip and jaw (a patch from
-     * the lips' line down) drop, and a dark opening shows between the lips.
+     * the lips' line down) drop, rounder in the middle, and the gap they leave
+     * is filled with the inside of a mouth. Everything follows the mouth's turn.
      */
     void drawMouth(Canvas canvas, Bitmap bitmap, Matrix matrix, Paint paint) {
         if (open <= 0.02f || weightOf[BODY] == null) {
@@ -1298,62 +1338,80 @@ final class CharacterRig {
         float sx = bitmap.getWidth() / (float) pw;
         float sy = bitmap.getHeight() / (float) ph;
         Bitmap[] patches = patches(bitmap, pw, ph);
-        android.graphics.Rect[] rects = rectsFor.get(bitmap);
         for (int f = 0; f < figures(); f++) {
             CharacterRig fig = figure(f);
             Bitmap patch = patches[f * 3 + 2];
             if (!fig.talk || fig.mouthX < 0f || patch == null) {
                 continue;
             }
-            android.graphics.Rect r = rects[f * 3 + 2];
             float mw = fig.mouthW * pw;
             float mx = fig.mouthX * pw;
             float my = fig.mouthY * ph;
-            float drop = open * 0.5f * mw;
-            // The opening: an oval between the lips.
+            float ux = (float) Math.cos(fig.mouthAngle);
+            float uy = (float) Math.sin(fig.mouthAngle);
+            float side = MOUTH_SIDE * mw;
+            float down = MOUTH_DOWN * mw;
+            float lips = 0.5f * mw;
+            float drop = open * 0.42f * mw;
             nearest(mx, my, pw, ph, BODY);
+            int k = 0;
+            for (int j = 0; j <= MOUTH_V; j++) {
+                float v = (float) j / MOUTH_V;
+                // The chin moves less than the lip.
+                float fall = (1f - v) * (1f - v);
+                for (int i = 0; i <= MOUTH_U; i++, k++) {
+                    float u = -side + 2f * side * i / MOUTH_U;
+                    float d = v * down + drop * jawShape(u / lips) * fall;
+                    skin(mx + u * ux - d * uy, my + u * uy + d * ux, mouthPoint);
+                    mouthPoints[k * 2] = mouthPoint[0] * sx;
+                    mouthPoints[k * 2 + 1] = mouthPoint[1] * sy;
+                }
+            }
+            matrix.mapPoints(mouthVerts, 0, mouthPoints, 0, (MOUTH_U + 1) * (MOUTH_V + 1));
+            // The opening: between the lips' line and the dropped lip, exactly.
             mouthPath.reset();
-            int steps = 20;
-            float rx = 0.5f * mw * (0.75f + 0.15f * open);
-            float ry = drop / 2f;
-            for (int s = 0; s < steps; s++) {
-                double t = 2 * Math.PI * s / steps;
-                float qx = mx + rx * (float) Math.cos(t);
-                float qy = my + ry + ry * (float) Math.sin(t);
-                skin(qx, qy, mouthPoint);
+            for (int i = 0; i <= MOUTH_U; i++) {
+                float u = -side + 2f * side * i / MOUTH_U;
+                skin(mx + u * ux, my + u * uy, mouthPoint);
                 mouthPoint[0] *= sx;
                 mouthPoint[1] *= sy;
                 matrix.mapPoints(mouthPoint);
-                if (s == 0) {
+                if (i == 0) {
                     mouthPath.moveTo(mouthPoint[0], mouthPoint[1]);
                 } else {
                     mouthPath.lineTo(mouthPoint[0], mouthPoint[1]);
                 }
             }
-            mouthPath.close();
-            mouthPaint.setColor(0xFF2A0A12);
-            mouthPaint.setAlpha(paint.getAlpha());
-            canvas.drawPath(mouthPath, mouthPaint);
-            // The lower lip and jaw, moved down (most at the middle, the chin staying put).
-            float left = r.left / sx;
-            float top = r.top / sy;
-            float right = r.right / sx;
-            float bottom = r.bottom / sy;
-            int k = 0;
-            for (int j = 0; j <= MOUTH_MESH; j++) {
-                for (int i = 0; i <= MOUTH_MESH; i++, k++) {
-                    float px = left + (right - left) * i / MOUTH_MESH;
-                    float py = top + (bottom - top) * j / MOUTH_MESH;
-                    float u = (px - mx) / Math.max(1f, (right - left) / 2f);
-                    float v = (py - top) / Math.max(1f, bottom - top);
-                    float qy = py + drop * Math.max(0f, 1f - u * u) * (1f - v);
-                    skin(px, qy, mouthPoint);
-                    eyePoints[k * 2] = mouthPoint[0] * sx;
-                    eyePoints[k * 2 + 1] = mouthPoint[1] * sy;
-                }
+            for (int i = MOUTH_U; i >= 0; i--) {
+                mouthPath.lineTo(mouthVerts[i * 2], mouthVerts[i * 2 + 1]);
             }
-            matrix.mapPoints(eyeVerts, 0, eyePoints, 0, (MOUTH_MESH + 1) * (MOUTH_MESH + 1));
-            canvas.drawBitmapMesh(patch, MOUTH_MESH, MOUTH_MESH, eyeVerts, 0, null, 0, paint);
+            mouthPath.close();
+            int alpha = paint.getAlpha();
+            mouthPaint.setStyle(Paint.Style.FILL_AND_STROKE);
+            mouthPaint.setStrokeWidth(1f);
+            mouthPaint.setColor(0xFF2A0A12);
+            mouthPaint.setAlpha(alpha);
+            canvas.drawPath(mouthPath, mouthPaint);
+            // A tongue at the bottom once it's open enough to see.
+            if (open > 0.3f) {
+                int mid = MOUTH_U / 2;
+                float bx = mouthVerts[mid * 2];
+                float by = mouthVerts[mid * 2 + 1];
+                float tx = mouthVerts[(mid + MOUTH_U / 6) * 2] - mouthVerts[(mid - MOUTH_U / 6) * 2];
+                float ty = mouthVerts[(mid + MOUTH_U / 6) * 2 + 1] - mouthVerts[(mid - MOUTH_U / 6) * 2 + 1];
+                float r = (float) Math.hypot(tx, ty) * 0.75f;
+                canvas.save();
+                canvas.clipPath(mouthPath);
+                mouthPaint.setStyle(Paint.Style.FILL);
+                mouthPaint.setColor(0xFFB24A5C);
+                mouthPaint.setAlpha(Math.round(alpha * Math.min(1f, (open - 0.3f) / 0.4f) * 0.85f));
+                tonguePath.reset();
+                float len = Math.max(1f, (float) Math.hypot(tx, ty));
+                tonguePath.addCircle(bx - ty / len * r * 0.35f, by + tx / len * r * 0.35f, r, Path.Direction.CW);
+                canvas.drawPath(tonguePath, mouthPaint);
+                canvas.restore();
+            }
+            canvas.drawBitmapMesh(patch, MOUTH_U, MOUTH_V, mouthVerts, 0, null, 0, paint);
         }
     }
 

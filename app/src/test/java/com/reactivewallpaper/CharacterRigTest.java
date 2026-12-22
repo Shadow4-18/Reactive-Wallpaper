@@ -140,6 +140,7 @@ public class CharacterRigTest {
         r.guessEyes(96, 192);
         r.eyeAngle[1] = 0.3f;
         r.talk = true;
+        r.mouthAngle = 0.2f;
         CharacterRig second = r.copy();
         second.x[CharacterRig.HEAD] = 0.8f;
         r.more.add(second);
@@ -159,6 +160,7 @@ public class CharacterRigTest {
         assertEquals(0.3f, back.eyeAngle[1], 1e-3f);
         assertTrue(back.talk);
         assertEquals(r.mouthX, back.mouthX, 1e-3f);
+        assertEquals(r.mouthAngle, back.mouthAngle, 1e-3f);
         assertEquals(java.util.Arrays.toString(r.hairMask), java.util.Arrays.toString(back.hairMask));
         assertTrue(back.hasHairLayer());
         // Removing the second figure takes its bone.
@@ -187,6 +189,23 @@ public class CharacterRigTest {
             r.animate(1f / 60f, 0f, 0f, -1f, 0.5f, 0f);
         }
         assertTrue("shut again " + r.mouthOpen(), r.mouthOpen() < 0.1f);
+    }
+
+    @Test
+    public void theMouthTurnsWithATiltedHead() {
+        CharacterRig r = new CharacterRig();
+        r.eyeX[0] = 0.40f;
+        r.eyeY[0] = 0.30f;
+        r.eyeX[1] = 0.60f;
+        r.eyeY[1] = 0.40f;
+        r.guessMouth(100, 100);
+        assertEquals(Math.atan2(10, 20), r.mouthAngle, 1e-3);
+        // Still below the eyes, square to them: down and to the left.
+        assertTrue(r.mouthY > 0.35f);
+        assertTrue(r.mouthX < 0.5f);
+        r.mouthX = 0.5f;
+        CharacterRig back = CharacterRig.decode(r.encode());
+        assertEquals(r.mouthAngle, back.mouthAngle, 1e-3f);
     }
 
     @Test
