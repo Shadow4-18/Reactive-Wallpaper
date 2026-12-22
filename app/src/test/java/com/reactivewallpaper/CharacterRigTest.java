@@ -93,7 +93,11 @@ public class CharacterRigTest {
         }
         assertTrue("fully shut at some point", most > 0.95f);
         assertTrue("blinks in 15 s: " + blinks, blinks >= 2 && blinks <= 10);
-        assertEquals(0f, r.eyesClosed(), 0.5f);
+        // It may stop mid-blink; within half a second the eyes are open again.
+        for (int i = 0; i < 30 && r.eyesClosed() > 0f; i++) {
+            r.animate(1f / 60f, 0f, 0f, -1f, 0.5f);
+        }
+        assertEquals(0f, r.eyesClosed(), 1e-3f);
         // Eyes either side of the head's middle, on the head.
         assertTrue(r.eyeX[0] < r.x[CharacterRig.HEAD] && r.eyeX[1] > r.x[CharacterRig.HEAD]);
         CharacterRig back = CharacterRig.decode(r.encode());
